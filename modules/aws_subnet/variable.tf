@@ -1,10 +1,14 @@
-variable "vpc_id" { }
+variable "vpc_id" {
+  type = string
+}
 
-variable "subnet_cidr_block" {}
+variable "subnet_cidr_block" {
+  type = string
+}
 
 variable "tags" {
-  
+  type = map(string)
 }
 variable "availability_zone" {
-  
+  type = string
 }
