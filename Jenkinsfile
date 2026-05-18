@@ -1,79 +1,75 @@
-pipeline{
-    
-    agent any 
+pipeline {
+    agent any
 
-    parameters{
-
-        choice(name: 'action', choices: 'create\ndestroy', description: 'create/Destroy the infrastructure')
+    parameters {
+        choice(
+            name: 'action',
+            choices: ['create', 'destroy'],
+            description: 'Create or destroy the infrastructure'
+        )
     }
 
     environment {
-
-        ACCESS_KEY = credentials('AWS_ACCESS_KEY_ID')
-        SECRET_KEY = credentials('AWS_SECRET_KEY_ID')
+        TF_VAR_access_key = credentials('AWS_ACCESS_KEY_ID')
+        TF_VAR_secret_key = credentials('AWS_SECRET_KEY_ID')
+        TFVARS_FILE = './config/dev.tfvars'
     }
-    
-    stages{
-        
-        stage('git checkout'){
-            
-            steps{
 
-                git branch: 'main', url: 'https://github.com/vikash-kumar01/terraformtesting.git'
+    stages {
+        stage('Git Checkout') {
+            steps {
+                git branch: 'main', url: 'https://github.com/nanneboinaprasanth/terraform--modules-concepts.git'
             }
         }
-        stage('terraform init'){
-            
-            steps{
 
+        stage('Terraform Init') {
+            steps {
                 sh 'terraform init'
             }
         }
-        stage('terraform plan'){
-            
-            steps{
 
-                sh """
-                 terraform plan -var 'access_key=$ACCESS_KEY' -var 'secret_key=$SECRET_KEY' --var-file=./config/dev.tfvars
-                """
+        stage('Terraform Validate') {
+            steps {
+                sh 'terraform validate'
             }
         }
-        stage('terraform apply'){
 
-            steps{
-
-                script{
-
-                    def apply = false
-
-                    try{
-                       
-                       input message: 'Can you please confirm the apply', ok: 'Ready to apply terraform'
-                       apply = true
-
-                    } catch(err){
-
-                      apply = false
-                      currentBuild.result = 'UNSTABLE'
-                    }
-               
-                   if(apply){
-                  
-                sh """
-                 terraform apply -var 'access_key=$ACCESS_KEY' -var 'secret_key=$SECRET_KEY' --var-file=./config/dev.tfvars --auto-approve
-                """
-                   }
-
-                }
+        stage('Terraform Plan') {
+            when {
+                expression { params.action == 'create' }
+            }
+            steps {
+                sh 'terraform plan -var-file=$TFVARS_FILE -out=tfplan'
             }
         }
-        stage('terraform destroy'){
 
-          steps{
-                            sh """
-                 terraform destroy -var 'access_key=$ACCESS_KEY' -var 'secret_key=$SECRET_KEY' --var-file=./config/dev.tfvars --auto-approve
-                """
-          }
+        stage('Terraform Apply') {
+            when {
+                expression { params.action == 'create' }
+            }
+            steps {
+                input message: 'Apply this Terraform plan?', ok: 'Apply'
+                sh 'terraform apply -auto-approve tfplan'
+            }
+        }
+
+        stage('Terraform Destroy Plan') {
+            when {
+                expression { params.action == 'destroy' }
+            }
+            steps {
+                sh 'terraform plan -destroy -var-file=$TFVARS_FILE -out=tfdestroyplan'
+            }
+        }
+
+        stage('Terraform Destroy') {
+            when {
+                expression { params.action == 'destroy' }
+            }
+            steps {
+                input message: 'Destroy this infrastructure?', ok: 'Destroy'
+                sh 'terraform apply -auto-approve tfdestroyplan'
+            }
         }
     }
 }
